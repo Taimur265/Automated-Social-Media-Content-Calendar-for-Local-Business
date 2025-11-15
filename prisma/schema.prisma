@@ -1,0 +1,180 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum PlanType {
+  FREE
+  BASIC
+  PRO
+}
+
+enum PostType {
+  PROMOTIONAL
+  EDUCATIONAL
+  COMMUNITY
+  TESTIMONIAL
+  ENGAGEMENT
+  BEHIND_THE_SCENES
+  SEASONAL
+}
+
+enum PostStatus {
+  DRAFT
+  SCHEDULED
+  POSTED
+  FAILED
+}
+
+enum Platform {
+  INSTAGRAM
+  FACEBOOK
+  BOTH
+}
+
+enum BrandTone {
+  FUN
+  PROFESSIONAL
+  PREMIUM
+  FRIENDLY
+  LUXURY
+}
+
+model User {
+  id                String            @id @default(cuid())
+  clerkId           String            @unique
+  email             String            @unique
+  stripeCustomerId  String?           @unique
+  planType          PlanType          @default(FREE)
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  businessProfile   BusinessProfile?
+  posts             Post[]
+  subscriptions     Subscription[]
+
+  @@index([clerkId])
+  @@index([email])
+}
+
+model BusinessProfile {
+  id            String      @id @default(cuid())
+  userId        String      @unique
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  niche         String      // salon, gym, cafe, tutor, bakery, etc.
+  businessName  String
+  location      String
+  services      Json        // Array of services/products
+  brandTone     BrandTone   @default(FRIENDLY)
+  colorTheme    Json        // {primary: "#xxx", secondary: "#xxx", accent: "#xxx"}
+
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  @@index([userId])
+  @@index([niche])
+}
+
+model Post {
+  id              String      @id @default(cuid())
+  userId          String
+  user            User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  date            DateTime
+  caption         String      @db.Text
+  hashtags        String[]
+  imageUrl        String?
+  postType        PostType
+  status          PostStatus  @default(DRAFT)
+
+  // Meta information
+  aiGenerated     Boolean     @default(true)
+  isEdited        Boolean     @default(false)
+
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  schedules       Schedule[]
+  analytics       Analytics?
+
+  @@index([userId])
+  @@index([date])
+  @@index([status])
+}
+
+model Schedule {
+  id                      String    @id @default(cuid())
+  postId                  String
+  post                    Post      @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  scheduledFor            DateTime
+  platform                Platform
+  isWhatsAppReminderSent  Boolean   @default(false)
+  metaPostId              String?   // ID from Instagram/Facebook after posting
+
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+
+  @@index([postId])
+  @@index([scheduledFor])
+}
+
+model Analytics {
+  id          String    @id @default(cuid())
+  postId      String    @unique
+  post        Post      @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  likes       Int       @default(0)
+  comments    Int       @default(0)
+  shares      Int       @default(0)
+  reach       Int       @default(0)
+  impressions Int       @default(0)
+  saves       Int       @default(0)
+
+  postedAt    DateTime
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([postId])
+}
+
+model Subscription {
+  id                String    @id @default(cuid())
+  userId            String
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  stripeSubscriptionId  String    @unique
+  stripePriceId         String
+  status                String    // active, canceled, past_due, etc.
+  currentPeriodEnd      DateTime
+
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([userId])
+  @@index([stripeSubscriptionId])
+}
+
+model ContentTemplate {
+  id          String    @id @default(cuid())
+  niche       String
+  category    PostType
+
+  title       String
+  description String    @db.Text
+  template    String    @db.Text  // Template with placeholders like {{businessName}}, {{service}}
+
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([niche])
+  @@index([category])
+}
